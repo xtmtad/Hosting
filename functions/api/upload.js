@@ -1,13 +1,18 @@
 
 // Cloudflare Pages Function: functions/api/upload.js
 
-const ALLOWED_ORIGIN = "https://www.plpbhandar.my.id";
+// Allowed Blogger website origins
+const ALLOWED_ORIGINS = [
+  "https://plpnin.blogspot.com",
+  "https://www.plpbhandar.my.id"
+];
 
+// CORS Headers
 function corsHeaders(origin) {
   const headers = new Headers();
 
-  if (origin === ALLOWED_ORIGIN) {
-    headers.set("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
+  if (ALLOWED_ORIGINS.includes(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Vary", "Origin");
     headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
     headers.set("Access-Control-Allow-Headers", "Content-Type");
@@ -17,8 +22,10 @@ function corsHeaders(origin) {
   return headers;
 }
 
+// JSON Response
 function json(data, status = 200, origin = "") {
   const headers = corsHeaders(origin);
+
   headers.set("Content-Type", "application/json; charset=utf-8");
   headers.set("Cache-Control", "no-store");
 
@@ -28,10 +35,11 @@ function json(data, status = 200, origin = "") {
   });
 }
 
+// Handle CORS Preflight
 export async function onRequestOptions({ request }) {
   const origin = request.headers.get("Origin") || "";
 
-  if (origin !== ALLOWED_ORIGIN) {
+  if (!ALLOWED_ORIGINS.includes(origin)) {
     return new Response(null, { status: 403 });
   }
 
@@ -41,15 +49,19 @@ export async function onRequestOptions({ request }) {
   });
 }
 
+// Handle File Upload
 export async function onRequestPost({ request, env }) {
   const origin = request.headers.get("Origin") || "";
 
-  if (origin !== ALLOWED_ORIGIN) {
-    return json({ error: "Origin not allowed." }, 403, origin);
+  if (!ALLOWED_ORIGINS.includes(origin)) {
+    return json({
+      success: false,
+      error: "Origin not allowed."
+    }, 403, origin);
   }
 
   try {
-    // Check Cloudflare environment variables
+    // Check GitHub environment variables
     if (
       !env.GITHUB_TOKEN ||
       !env.GITHUB_OWNER ||
@@ -65,8 +77,10 @@ export async function onRequestPost({ request, env }) {
 
     // Read uploaded form
     const form = await request.formData();
+
     const file = form.get("file");
     const folder = String(form.get("folder") || "");
+
     const requestedName = String(
       form.get("filename") || (file && file.name) || ""
     );
@@ -78,6 +92,7 @@ export async function onRequestPost({ request, env }) {
       }, 400, origin);
     }
 
+    // Validate folder
     if (!["images", "downloads"].includes(folder)) {
       return json({
         success: false,
@@ -85,7 +100,7 @@ export async function onRequestPost({ request, env }) {
       }, 400, origin);
     }
 
-    // Validate filename
+    // Sanitize filename
     const name = requestedName
       .replace(/\s+/g, "_")
       .replace(/[^a-zA-Z0-9._-]/g, "");
@@ -147,6 +162,7 @@ export async function onRequestPost({ request, env }) {
     const content = btoa(binary);
     const path = `${folder}/${name}`;
 
+    // GitHub API URL
     const apiUrl =
       `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}`;
 
@@ -154,13 +170,13 @@ export async function onRequestPost({ request, env }) {
     const gh = await fetch(apiUrl, {
       method: "PUT",
 
-headers: {
-  "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
-  "Accept": "application/vnd.github+json",
-  "X-GitHub-Api-Version": "2022-11-28",
-  "User-Agent": "PLP-Bhandar-Upload/1.0",
-  "Content-Type": "application/json"
-},
+      headers: {
+        "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "PLP-NIN-Upload/1.0",
+        "Content-Type": "application/json"
+      },
 
       body: JSON.stringify({
         message: `Upload ${name} to ${folder}`,
@@ -168,13 +184,13 @@ headers: {
         branch: env.GITHUB_BRANCH,
 
         committer: {
-          name: "PLP Bhandar Upload",
-          email: "upload@plpbhandar.local"
+          name: "PLP NIN Upload",
+          email: "upload@plpnin.local"
         }
       })
     });
 
-    // Read raw GitHub response
+    // Read GitHub response
     const ghText = await gh.text();
 
     let ghData = {};
@@ -185,7 +201,7 @@ headers: {
       ghData = {};
     }
 
-    // Detailed GitHub error diagnostics
+    // GitHub error diagnostics
     if (!gh.ok) {
       return json({
         success: false,
@@ -201,9 +217,9 @@ headers: {
       }, 502, origin);
     }
 
-    // Public Cloudflare Pages URL
+    // New Cloudflare Pages public URL
     const publicUrl =
-      `https://plpbhandar.pages.dev/assets/${folder}/${encodeURIComponent(name)}`;
+      `https://plpnin.pages.dev/assets/${folder}/${encodeURIComponent(name)}`;
 
     return json({
       success: true,
